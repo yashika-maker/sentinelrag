@@ -8,6 +8,7 @@ from app.services.search import hybrid_search
 from app.services.generation import generate_answer
 from app.services.guardrails import check_input, check_output
 from app.models.audit import AuditLog
+from app.models.document import Document
 
 router = APIRouter(prefix="/query", tags=["query"])
 
@@ -62,11 +63,24 @@ async def query(
     # 5. Audit success
     _write_audit(db, user, request.query, "allowed", False, [c["chunk_id"] for c in chunks])
 
+    # Resolve document filenames for display (retrieval only returns document_id).
+    doc_ids = {c["document_id"] for c in chunks}
+    filenames = {}
+    if doc_ids:
+        rows = db.query(Document.id, Document.filename).filter(Document.id.in_(doc_ids)).all()
+        filenames = {str(rid): fname for rid, fname in rows}
+
     return {
         "query": request.query,
         "answer": answer,
         "sources": [
-            {"document_id": c["document_id"], "page_number": c["page_number"], "chunk_id": c["chunk_id"]}
-            for c in chunks
+            {
+                "chunk": i + 1,
+                "chunk_id": c["chunk_id"],
+                "document_id": c["document_id"],
+                "filename": filenames.get(str(c["document_id"]), "Unknown document"),
+                "page_number": c["page_number"],
+            }
+            for i, c in enumerate(chunks)
         ],
     }

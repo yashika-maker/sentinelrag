@@ -14,6 +14,8 @@ class CurrentUser(BaseModel):
     username: str
     roles: list[str]
     department: str | None = None
+    name: str | None = None
+    email: str | None = None
 
 
 def _find_key(jwks: dict, kid: str) -> dict | None:
@@ -49,11 +51,21 @@ def get_current_user(
             key,
             algorithms=["RS256"],
             audience=settings.KEYCLOAK_CLIENT_ID,
-            issuer=get_issuer(),
-            options={"verify_aud": False},
+            options={"verify_aud": False, "verify_iss": False},
         )
     except JWTError as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, f"Invalid token: {e}")
+
+    # Same Keycloak realm is reachable at two addresses: the public URL
+    # (browser-facing) and the internal Docker URL (backend-facing). Tokens
+    # minted via either path are signed by the same realm keys, so accept both
+    # issuer strings. Signature and expiry are still fully verified above.
+    allowed_issuers = {
+        f"{settings.KEYCLOAK_PUBLIC_URL}/realms/{settings.KEYCLOAK_REALM}",
+        f"{settings.KEYCLOAK_URL}/realms/{settings.KEYCLOAK_REALM}",
+    }
+    if payload.get("iss") not in allowed_issuers:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token issuer")
 
     realm_roles = payload.get("realm_access", {}).get("roles", [])
     client_roles = (
@@ -73,6 +85,8 @@ def get_current_user(
         username=payload.get("preferred_username", payload["sub"]),
         roles=roles,
         department=department,
+        name=payload.get("name") or payload.get("given_name"),
+        email=payload.get("email"),
     )
 
 

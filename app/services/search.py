@@ -40,6 +40,12 @@ async def hybrid_search(
             {"query": query, "roles": allowed_roles, "limit": top_k * 2},
         ).fetchall()
     except Exception:
+        # A malformed BM25/ParadeDB query (e.g. special characters like an
+        # apostrophe) aborts the current transaction. Roll it back so the
+        # session stays usable and search cleanly degrades to vector-only —
+        # otherwise the later audit-log write fails with "transaction is
+        # aborted" and the whole request 500s.
+        db.rollback()
         bm25_results = []
 
     rrf_scores: dict = {}

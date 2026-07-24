@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.core.db import engine, Base
@@ -15,6 +16,17 @@ from app.models import feedback  # noqa: F401
 from app.models import audit  # noqa: F401
 
 app = FastAPI(title="SentinelRAG API", version="0.1.0")
+
+# Allow the local frontend (Vite dev server) to call this API from the browser.
+# Explicit origin list — required because allow_credentials=True forbids "*".
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 app.include_router(auth_router)
 app.include_router(documents_router)
 app.include_router(search_router)
