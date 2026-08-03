@@ -14,6 +14,31 @@ from app.services.embeddings import get_embeddings
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 
+def _extract_pages(raw: bytes) -> list[str]:
+    """Extract text per page from a PDF.
+
+    Uses PyMuPDF first (much better on multi-column / styled layouts like
+    resumes), and falls back to pypdf if PyMuPDF is unavailable or yields
+    nothing.
+    """
+    # Primary: PyMuPDF (imported as fitz)
+    try:
+        import fitz  # PyMuPDF
+
+        pages: list[str] = []
+        with fitz.open(stream=raw, filetype="pdf") as pdf:
+            for page in pdf:
+                pages.append(page.get_text("text") or "")
+        if any(p.strip() for p in pages):
+            return pages
+    except Exception:
+        pass
+
+    # Fallback: pypdf
+    reader = PdfReader(io.BytesIO(raw))
+    return [(page.extract_text() or "") for page in reader.pages]
+
+
 @router.post("/upload")
 async def upload_document(
     file: UploadFile = File(...),
@@ -26,7 +51,7 @@ async def upload_document(
         raise HTTPException(400, "Only PDF files are supported in v1")
 
     raw = await file.read()
-    reader = PdfReader(io.BytesIO(raw))
+    pages = _extract_pages(raw)
 
     doc = Document(
         id=uuid.uuid4(),
@@ -40,9 +65,8 @@ async def upload_document(
 
     all_chunks_text = []
     chunk_page_map = []
-    for page_num, page in enumerate(reader.pages, start=1):
-        page_text = page.extract_text() or ""
-        page_chunks = chunk_text(page_text)
+    for page_num, page_text in enumerate(pages, start=1):
+        page_chunks = chunk_text(page_text or "")
         all_chunks_text.extend(page_chunks)
         chunk_page_map.extend([page_num] * len(page_chunks))
 

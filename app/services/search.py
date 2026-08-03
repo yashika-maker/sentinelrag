@@ -3,6 +3,10 @@ from sqlalchemy.orm import Session
 
 from app.services.embeddings import get_embeddings
 
+# Documents tagged with this role are readable by every authenticated user,
+# regardless of their specific department role.
+PUBLIC_ROLE = "All Staff"
+
 
 async def hybrid_search(
     db: Session,
@@ -12,6 +16,10 @@ async def hybrid_search(
 ) -> list[dict]:
     query_embedding = (await get_embeddings([query]))[0]
     embedding_str = "[" + ",".join(str(x) for x in query_embedding) + "]"
+
+    # A user can retrieve chunks scoped to any of their roles, plus anything
+    # marked public ("All Staff"). De-duplicated to keep the SQL param tidy.
+    search_roles = list(dict.fromkeys([*allowed_roles, PUBLIC_ROLE]))
 
     vector_sql = text("""
         SELECT id, content, document_id, page_number, department, access_role,
@@ -23,7 +31,7 @@ async def hybrid_search(
     """)
     vector_results = db.execute(
         vector_sql,
-        {"query_embedding": embedding_str, "roles": allowed_roles, "limit": top_k * 2},
+        {"query_embedding": embedding_str, "roles": search_roles, "limit": top_k * 2},
     ).fetchall()
 
     bm25_sql = text("""
@@ -37,7 +45,7 @@ async def hybrid_search(
     try:
         bm25_results = db.execute(
             bm25_sql,
-            {"query": query, "roles": allowed_roles, "limit": top_k * 2},
+            {"query": query, "roles": search_roles, "limit": top_k * 2},
         ).fetchall()
     except Exception:
         # A malformed BM25/ParadeDB query (e.g. special characters like an

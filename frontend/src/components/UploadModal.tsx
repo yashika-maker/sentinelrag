@@ -2,7 +2,18 @@ import { useRef, useState } from "react";
 import { Stroke } from "../lib/icons";
 
 const DEPT_OPTIONS = ["Engineering", "Finance", "People", "Legal", "Sales", "General"];
-const ROLE_OPTIONS = ["All Staff", "Engineering", "Finance", "People", "Legal", "Sales"];
+
+// Access role controls who can retrieve the document. Values must match the
+// user's Keycloak roles; "All Staff" is the special role visible to everyone.
+const ROLE_OPTIONS: { label: string; value: string }[] = [
+  { label: "All Staff (everyone)", value: "All Staff" },
+  { label: "HR", value: "hr" },
+  { label: "Admin", value: "admin" },
+  { label: "Finance", value: "finance" },
+  { label: "Sales", value: "sales" },
+  { label: "Engineering", value: "engineering" },
+  { label: "Legal", value: "legal" },
+];
 
 const selectStyle: React.CSSProperties = {
   width: "100%",
@@ -165,8 +176,8 @@ export function UploadModal({
         </label>
         <select value={role} onChange={(e) => onRole(e.target.value)} style={{ ...selectStyle, marginBottom: "20px" }}>
           {ROLE_OPTIONS.map((o) => (
-            <option key={o} value={o}>
-              {o}
+            <option key={o.value} value={o.value}>
+              {o.label}
             </option>
           ))}
         </select>
