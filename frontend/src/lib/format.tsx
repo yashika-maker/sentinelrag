@@ -1,17 +1,18 @@
 import type { ReactNode } from "react";
 
-/** Render answer text with inline [chunk N] citation pills. */
+/** Render answer text with inline [chunk N] citation pills and **bold** markdown. */
 export function renderBody(text: string): ReactNode {
-  const parts = String(text || "").split(/(\[chunk \d+\])/g);
+  // Split on either a [chunk N] citation or a **bold** span, keeping the delimiters.
+  const parts = String(text || "").split(/(\[chunk \d+\]|\*\*[^*\n]+\*\*)/g);
   return (
     <span>
       {parts.map((p, i) => {
-        const m = p.match(/\[chunk (\d+)\]/);
-        if (m) {
+        const cite = p.match(/\[chunk (\d+)\]/);
+        if (cite) {
           return (
             <sup
               key={i}
-              title={"Source " + m[1]}
+              title={"Source " + cite[1]}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -30,8 +31,16 @@ export function renderBody(text: string): ReactNode {
                 cursor: "default",
               }}
             >
-              {m[1]}
+              {cite[1]}
             </sup>
+          );
+        }
+        const bold = p.match(/^\*\*([^*\n]+)\*\*$/);
+        if (bold) {
+          return (
+            <strong key={i} style={{ fontWeight: 700, color: "var(--text)" }}>
+              {bold[1]}
+            </strong>
           );
         }
         return <span key={i}>{p}</span>;

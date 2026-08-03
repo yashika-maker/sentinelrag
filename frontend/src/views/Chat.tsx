@@ -64,7 +64,22 @@ function AssistantMessage({
   const isThinking = !!m.thinking;
   const isBlocked = !!m.blocked && !isThinking;
   const showAnswer = !isThinking && !isBlocked;
-  const hasSources = showAnswer && !!m.sources && m.sources.length > 0;
+
+  // Group retrieved chunks by document so the panel shows distinct files
+  // (with their pages), not one row per chunk.
+  const sourceMap = new Map<string, number[]>();
+  if (showAnswer) {
+    for (const s of m.sources || []) {
+      const pages = sourceMap.get(s.document) || [];
+      if (s.page != null && !pages.includes(s.page)) pages.push(s.page);
+      sourceMap.set(s.document, pages);
+    }
+  }
+  const uniqueSources = Array.from(sourceMap.entries()).map(([document, pages]) => ({
+    document,
+    pages: pages.sort((a, b) => a - b),
+  }));
+  const hasSources = uniqueSources.length > 0;
   const open = !!sourcesOpen[m.id];
   const fbKey = m.messageId || m.id;
   const fb = feedback[fbKey];
@@ -143,13 +158,13 @@ function AssistantMessage({
                   }}
                 >
                   <Stroke d={["M6 2h9l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z", "M14 2v6h6"]} size={15} />
-                  {(m.sources?.length || 0) + " source" + ((m.sources?.length || 0) === 1 ? "" : "s")}
+                  {uniqueSources.length + " source" + (uniqueSources.length === 1 ? "" : "s")}
                   <Stroke d={["m6 9 6 6 6-6"]} size={14} sw={2} style={{ transition: "transform .2s", transform: open ? "rotate(180deg)" : "none" }} />
                 </button>
                 {open && (
                   <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "6px", animation: "sr-fade .2s both" }}>
-                    {m.sources?.map((s) => (
-                      <div key={s.chunk} style={{ display: "flex", alignItems: "center", gap: "11px", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "11px", padding: "10px 13px" }}>
+                    {uniqueSources.map((s, idx) => (
+                      <div key={s.document} style={{ display: "flex", alignItems: "center", gap: "11px", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "11px", padding: "10px 13px" }}>
                         <span
                           style={{
                             display: "inline-flex",
@@ -166,10 +181,14 @@ function AssistantMessage({
                             flexShrink: 0,
                           }}
                         >
-                          {s.chunk}
+                          {idx + 1}
                         </span>
                         <span style={{ fontSize: "13.5px", fontWeight: 600, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.document}</span>
-                        <span style={{ fontSize: "12.5px", color: "var(--text-3)", marginLeft: "auto", flexShrink: 0 }}>page {s.page}</span>
+                        {s.pages.length > 0 && (
+                          <span style={{ fontSize: "12.5px", color: "var(--text-3)", marginLeft: "auto", flexShrink: 0 }}>
+                            {s.pages.length === 1 ? "page " + s.pages[0] : "pages " + s.pages.join(", ")}
+                          </span>
+                        )}
                       </div>
                     ))}
                   </div>
