@@ -28,40 +28,46 @@ def _title_from_filename(filename: str) -> str:
     return name or "this document"
 
 
-def _extract_headings(contents: list[str], limit: int) -> list[str]:
-    """Pull short section-heading-like lines out of the document text."""
+# Varied phrasings so suggestions across files don't all read "give me an
+# overview of X". Rotated by position.
+OVERVIEW_TEMPLATES = [
+    "Give me an overview of the {t}.",
+    "What are the key points in the {t}?",
+    "Summarize the {t}.",
+    "What's the main takeaway from the {t}?",
+]
+
+
+def _extract_headings(contents: list[str], title: str, limit: int) -> list[str]:
+    """Pull genuine section headings out of the document text.
+
+    Only accepts ALL-CAPS section labels (e.g. "EDUCATION", "KEY FIGURES") or
+    explicit markdown headings — this avoids grabbing a person's name or the
+    document's own title line (a common false positive on resumes).
+    """
+    title_words = {w.lower() for w in title.split()}
     headings: list[str] = []
     for content in contents:
         for raw_line in (content or "").splitlines():
+            is_md = raw_line.strip().startswith("#")
             s = raw_line.strip().lstrip("#").strip()
-            if not s or s.endswith(".") or len(s) > 48:
+            if not s or s.endswith(".") or len(s) > 40:
                 continue
             words = s.split()
-            looks_heading = (
-                (s.isupper() and len(s) > 3)          # ALL CAPS heading
-                or (2 <= len(words) <= 6 and s.istitle())  # Title Case heading
-            )
-            if not looks_heading:
+            if not (1 <= len(words) <= 5):
                 continue
-            title = s.title()
-            if title not in headings:
-                headings.append(title)
+            is_caps = s.isupper() and len(s) > 3
+            if not (is_caps or is_md):
+                continue
+            # Skip anything that echoes the document title (e.g. the name on a resume).
+            if {w.lower() for w in words} & title_words:
+                continue
+            key = s.title()
+            if key not in headings:
+                headings.append(key)
             if len(headings) >= limit:
                 return headings
     return headings
-
-
-def _questions_for_doc(title: str, headings: list[str], k: int) -> list[str]:
-    qs = [f"Give me an overview of the {title}."]
-    for h in headings:
-        qs.append(f"What does the {title} say about {h}?")
-    qs.append(f"Summarize the key points of the {title}.")
-    qs.append(f"What are the main topics in the {title}?")
-    out: list[str] = []
-    for q in qs:
-        if q not in out:
-            out.append(q)
-    return out[: max(1, k)]
 
 
 @router.get("/")
@@ -91,8 +97,11 @@ def get_suggestions(
             counts[docs[i % len(docs)].id] += 1
 
     suggestions: list[str] = []
+    tmpl_i = 0  # rotates overview phrasings across all cards for variety
     for d in chosen:
         k = counts[d.id]
+        title = _title_from_filename(d.filename)
+
         headings: list[str] = []
         if k > 1:
             rows = (
@@ -101,7 +110,21 @@ def get_suggestions(
                 .limit(3)
                 .all()
             )
-            headings = _extract_headings([r[0] for r in rows], limit=k + 2)
-        suggestions.extend(_questions_for_doc(_title_from_filename(d.filename), headings, k))
+            headings = _extract_headings([r[0] for r in rows], title, limit=k + 2)
+
+        doc_qs: list[str] = []
+        # First card for this doc: an overview-style question (varied phrasing).
+        doc_qs.append(OVERVIEW_TEMPLATES[tmpl_i % len(OVERVIEW_TEMPLATES)].format(t=title))
+        tmpl_i += 1
+        # Extra cards: prefer real section headings, then fall back to more phrasings.
+        for h in headings:
+            if len(doc_qs) >= k:
+                break
+            doc_qs.append(f"What does the {title} say about {h}?")
+        while len(doc_qs) < k:
+            doc_qs.append(OVERVIEW_TEMPLATES[tmpl_i % len(OVERVIEW_TEMPLATES)].format(t=title))
+            tmpl_i += 1
+
+        suggestions.extend(doc_qs[:k])
 
     return {"suggestions": suggestions[:TARGET]}

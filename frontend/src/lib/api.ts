@@ -441,13 +441,20 @@ function titleFromFilename(filename: string): string {
   return name || "this document";
 }
 
+const OVERVIEW_TEMPLATES = [
+  (t: string) => `Give me an overview of the ${t}.`,
+  (t: string) => `What are the key points in the ${t}?`,
+  (t: string) => `Summarize the ${t}.`,
+  (t: string) => `What's the main takeaway from the ${t}?`,
+];
+
 function demoSuggestions(): string[] {
   const docs = [...DEMO_DOCUMENTS];
   for (let i = docs.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [docs[i], docs[j]] = [docs[j], docs[i]];
   }
-  return docs.slice(0, 4).map((d) => `Give me an overview of the ${titleFromFilename(d.filename)}.`);
+  return docs.slice(0, 4).map((d, i) => OVERVIEW_TEMPLATES[i % OVERVIEW_TEMPLATES.length](titleFromFilename(d.filename)));
 }
 
 export function isDemo(): boolean {
