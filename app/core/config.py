@@ -14,7 +14,9 @@ class Settings(BaseSettings):
     KEYCLOAK_CLIENT_SECRET: str
 
     ANTHROPIC_API_KEY: str
-    OPENAI_API_KEY: str
+    # Embeddings run locally (sentence-transformers), so this is optional and
+    # only needed if you swap in an OpenAI-based embedder.
+    OPENAI_API_KEY: str = ""
 
     ENVIRONMENT: str = "development"
     LOG_LEVEL: str = "info"
