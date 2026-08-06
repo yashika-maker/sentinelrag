@@ -7,6 +7,13 @@ from app.services.embeddings import get_embeddings
 # regardless of their specific department role.
 PUBLIC_ROLE = "All Staff"
 
+# Relevance gate for retrieved chunks. A chunk is kept only if its cosine
+# similarity to the query clears both an absolute floor and a fraction of the
+# best-matching chunk's similarity. This drops loosely-related chunks (e.g. a
+# keyword match from an unrelated document) so they don't become bogus sources.
+MIN_SIMILARITY = 0.15
+REL_RATIO = 0.55
+
 
 async def hybrid_search(
     db: Session,
@@ -68,6 +75,25 @@ async def hybrid_search(
         rrf_scores[row.id]["score"] += 1.0 / (k + rank + 1)
 
     ranked = sorted(rrf_scores.values(), key=lambda x: x["score"], reverse=True)[:top_k]
+
+    # Relevance gate: compute each candidate's cosine similarity to the query and
+    # drop those that are far from the best match, so an unrelated document that
+    # only keyword-matched a common word isn't returned as a source.
+    if ranked:
+        ids = [item["row"].id for item in ranked]
+        sim_rows = db.execute(
+            text("""
+                SELECT id, 1 - (embedding <=> :qe) AS sim
+                FROM document_chunks
+                WHERE id = ANY(:ids)
+            """),
+            {"qe": embedding_str, "ids": ids},
+        ).fetchall()
+        sim = {r.id: float(r.sim) for r in sim_rows}
+        top_sim = max(sim.values()) if sim else 0.0
+        floor = max(MIN_SIMILARITY, top_sim * REL_RATIO)
+        filtered = [item for item in ranked if sim.get(item["row"].id, 0.0) >= floor]
+        ranked = filtered or ranked[:1]
 
     return [
         {

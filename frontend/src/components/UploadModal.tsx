@@ -115,7 +115,7 @@ export function UploadModal({
         <input
           ref={fileRef}
           type="file"
-          accept="application/pdf"
+          accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
           style={{ display: "none" }}
           onChange={(e) => handleFiles(e.target.files)}
         />
@@ -157,7 +157,7 @@ export function UploadModal({
             <Stroke d={["M12 15V3m0 0-4 4m4-4 4 4", "M20 17v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2"]} size={22} />
           </div>
           <div style={{ fontSize: "14px", fontWeight: 600, color: "var(--text)" }}>{filename || "No file selected"}</div>
-          <div style={{ fontSize: "12.5px", color: "var(--text-3)", marginTop: "3px" }}>PDF · drag & drop or click to browse</div>
+          <div style={{ fontSize: "12.5px", color: "var(--text-3)", marginTop: "3px" }}>PDF, DOCX or TXT · drag & drop or click to browse</div>
         </div>
 
         <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "var(--text-2)", marginBottom: "7px" }}>

@@ -11,6 +11,7 @@ from app.api.feedback import router as feedback_router
 from app.api.audit import router as audit_router
 from app.api.sync import router as sync_router
 from app.api.metrics import router as metrics_router
+from app.api.suggestions import router as suggestions_router
 from app.models import document  # noqa: F401
 from app.models import feedback  # noqa: F401
 from app.models import audit  # noqa: F401
@@ -35,6 +36,7 @@ app.include_router(feedback_router)
 app.include_router(audit_router)
 app.include_router(sync_router)
 app.include_router(metrics_router)
+app.include_router(suggestions_router)
 
 
 @app.on_event("startup")

@@ -41,6 +41,7 @@ export default function App() {
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState<Record<string, "up" | "down">>({});
   const [sourcesOpen, setSourcesOpen] = useState<Record<string, boolean>>({});
+  const [suggestions, setSuggestions] = useState<string[]>([]);
 
   // admin
   const [adminTab, setAdminTab] = useState<AdminTab>("documents");
@@ -78,6 +79,11 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(""), 2400);
   }, []);
 
+  // Example questions are generated from the documents the user can access.
+  const loadSuggestions = useCallback(() => {
+    api.suggestions().then(setSuggestions).catch(() => {});
+  }, []);
+
   // ---------- session restore ----------
   useEffect(() => {
     let token: string | null = null;
@@ -95,6 +101,7 @@ export default function App() {
           setUser(u);
           setDisplayName(saved);
           seedConversations();
+          loadSuggestions();
           setView("chat");
         } else {
           setUser(u);
@@ -173,6 +180,7 @@ export default function App() {
       }
     }
     seedConversations();
+    loadSuggestions();
     setDisplayName(name);
     setView("chat");
   };
@@ -456,11 +464,11 @@ export default function App() {
 
   const submitUpload = async () => {
     if (!upFile) {
-      setUploadError("Choose a PDF to upload.");
+      setUploadError("Choose a file to upload.");
       return;
     }
-    if (upFile.type !== "application/pdf") {
-      setUploadError("Only PDF files are supported.");
+    if (!/\.(pdf|docx|txt|md)$/i.test(upFile.name)) {
+      setUploadError("Upload a PDF, DOCX, or TXT file.");
       return;
     }
     setUploading(true);
@@ -471,6 +479,7 @@ export default function App() {
       setUploadOpen(false);
       showToast("Document uploaded & embedded");
       loadDocuments();
+      loadSuggestions();
     } catch (e) {
       setUploading(false);
       setUploadError("Upload failed. Please try again.");
@@ -484,6 +493,7 @@ export default function App() {
       setDocuments((prev) => prev.filter((d) => d.id !== id));
       setDeletingId(null);
       showToast("Document deleted");
+      loadSuggestions();
     } catch (e) {
       setDeletingId(null);
       showToast("Delete failed");
@@ -558,6 +568,7 @@ export default function App() {
           onSend={sendQuery}
           sending={sending}
           onExample={sendExample}
+          suggestions={suggestions}
           feedback={feedback}
           sourcesOpen={sourcesOpen}
           onToggleSources={toggleSources}

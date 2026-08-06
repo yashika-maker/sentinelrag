@@ -14,7 +14,15 @@ from app.services.embeddings import get_embeddings
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 
-def _extract_pages(raw: bytes) -> list[str]:
+PDF_TYPES = {"application/pdf"}
+DOCX_TYPES = {
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/msword",
+}
+TXT_TYPES = {"text/plain", "text/markdown"}
+
+
+def _extract_pdf_pages(raw: bytes) -> list[str]:
     """Extract text per page from a PDF.
 
     Uses PyMuPDF first (much better on multi-column / styled layouts like
@@ -39,6 +47,43 @@ def _extract_pages(raw: bytes) -> list[str]:
     return [(page.extract_text() or "") for page in reader.pages]
 
 
+def _extract_docx_text(raw: bytes) -> str:
+    """Extract text from a .docx file, including table cells."""
+    from docx import Document as DocxDocument  # python-docx (lazy import)
+
+    doc = DocxDocument(io.BytesIO(raw))
+    parts: list[str] = []
+    for para in doc.paragraphs:
+        if para.text and para.text.strip():
+            parts.append(para.text)
+    for table in doc.tables:
+        for row in table.rows:
+            cells = [c.text.strip() for c in row.cells if c.text and c.text.strip()]
+            if cells:
+                parts.append(" | ".join(cells))
+    return "\n".join(parts)
+
+
+def _extract_pages(raw: bytes, filename: str | None, content_type: str | None) -> list[str]:
+    """Return a list of text "pages" from a PDF, DOCX, or TXT file.
+
+    PDFs yield one entry per page; DOCX/TXT yield a single entry (chunking
+    splits them afterwards). Dispatch is by content type, falling back to the
+    filename extension since browsers report DOCX types inconsistently.
+    """
+    name = (filename or "").lower()
+    ctype = (content_type or "").lower()
+
+    if ctype in PDF_TYPES or name.endswith(".pdf"):
+        return _extract_pdf_pages(raw)
+    if ctype in DOCX_TYPES or name.endswith(".docx"):
+        return [_extract_docx_text(raw)]
+    if ctype in TXT_TYPES or name.endswith((".txt", ".md")):
+        return [raw.decode("utf-8", errors="ignore")]
+
+    raise HTTPException(400, "Unsupported file type. Upload a PDF, DOCX, or TXT file.")
+
+
 @router.post("/upload")
 async def upload_document(
     file: UploadFile = File(...),
@@ -47,11 +92,8 @@ async def upload_document(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(require_role("admin")),
 ):
-    if file.content_type != "application/pdf":
-        raise HTTPException(400, "Only PDF files are supported in v1")
-
     raw = await file.read()
-    pages = _extract_pages(raw)
+    pages = _extract_pages(raw, file.filename, file.content_type)
 
     doc = Document(
         id=uuid.uuid4(),
@@ -72,7 +114,7 @@ async def upload_document(
 
     if not all_chunks_text:
         db.rollback()
-        raise HTTPException(400, "No extractable text found in PDF")
+        raise HTTPException(400, "No extractable text found in the document")
 
     embeddings = await get_embeddings(all_chunks_text)
 

@@ -432,6 +432,24 @@ const DEMO_OFFTOPIC_RE = /\b(weather|football|movie|recipe|joke|horoscope)\b/i;
 
 const demoDelay = (ms = 300) => new Promise<void>((r) => setTimeout(r, ms));
 
+function titleFromFilename(filename: string): string {
+  let name = (filename || "").replace(/\.[^.]+$/, ""); // drop extension
+  name = name.replace(/[_-]+/g, " "); // underscores/hyphens -> spaces
+  name = name.replace(/([a-z])([A-Z])/g, "$1 $2"); // split camelCase
+  name = name.replace(/\s+\d+$/, ""); // drop trailing "1"
+  name = name.replace(/\s+/g, " ").trim();
+  return name || "this document";
+}
+
+function demoSuggestions(): string[] {
+  const docs = [...DEMO_DOCUMENTS];
+  for (let i = docs.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [docs[i], docs[j]] = [docs[j], docs[i]];
+  }
+  return docs.slice(0, 4).map((d) => `Give me an overview of the ${titleFromFilename(d.filename)}.`);
+}
+
 export function isDemo(): boolean {
   return _demo;
 }
@@ -697,6 +715,19 @@ export const api = {
       "POST",
       "/sync/reembed-all",
     );
+  },
+
+  async suggestions(): Promise<string[]> {
+    if (_demo) {
+      await demoDelay(100);
+      return demoSuggestions();
+    }
+    try {
+      const r = await request<{ suggestions: string[] }>("GET", "/suggestions/");
+      return r.suggestions || [];
+    } catch (e) {
+      return [];
+    }
   },
 
   logout() {

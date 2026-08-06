@@ -6,11 +6,20 @@ import { Logo, Stroke } from "../lib/icons";
 import { renderBody } from "../lib/format";
 import { ThemeToggle } from "../components/ThemeToggle";
 
-const EXAMPLE_QUESTIONS: { text: string; d: string[] }[] = [
-  { text: "What's our PTO carryover limit for 2026?", d: ["M8 2v4M16 2v4M3 10h18", "M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"] },
-  { text: "Summarize the Q4 financial highlights.", d: ["M3 3v18h18", "m7 14 3-3 3 3 5-6"] },
-  { text: "What are the Sev-1 incident escalation steps?", d: ["M12 2 4 5v6c0 5 3.4 8.5 8 9.5 4.6-1 8-4.5 8-9.5V5l-8-3Z", "M12 8v4M12 16h.01"] },
-  { text: "How do we onboard a new engineer?", d: ["M16 21v-2a4 4 0 0 0-8 0v2", "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"] },
+// Icons cycled through for the dynamically generated suggestion cards.
+const SUGGESTION_ICONS: string[][] = [
+  ["M3 3v18h18", "m7 14 3-3 3 3 5-6"],
+  ["M12 2 4 5v6c0 5 3.4 8.5 8 9.5 4.6-1 8-4.5 8-9.5V5l-8-3Z", "M9 12l2 2 4-4"],
+  ["m18 16 4-4-4-4", "m6 8-4 4 4 4", "m14.5 4-5 16"],
+  ["M16 21v-2a4 4 0 0 0-8 0v2", "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"],
+];
+
+// Shown only if no documents are accessible yet (so the screen is never blank).
+const DEFAULT_SUGGESTIONS = [
+  "What documents can I ask about?",
+  "Give me an overview of the available documents.",
+  "Summarize the most recent document.",
+  "What topics are covered in the knowledge base?",
 ];
 
 interface ChatProps {
@@ -33,6 +42,7 @@ interface ChatProps {
   onSend: () => void;
   sending: boolean;
   onExample: (text: string) => void;
+  suggestions: string[];
   feedback: Record<string, "up" | "down">;
   sourcesOpen: Record<string, boolean>;
   onToggleSources: (id: string) => void;
@@ -112,7 +122,7 @@ function AssistantMessage({
           justifyContent: "center",
         }}
       >
-        <Logo size={17} withGlyph={false} />
+        <Logo size={18} />
       </div>
       <div style={{ flex: 1, minWidth: 0, paddingTop: "3px" }}>
         {isThinking && (
@@ -233,6 +243,7 @@ export function Chat(props: ChatProps) {
     onSend,
     sending,
     onExample,
+    suggestions,
     feedback,
     sourcesOpen,
     onToggleSources,
@@ -253,6 +264,7 @@ export function Chat(props: ChatProps) {
   const messages = activeConv.messages || [];
   const hasMessages = messages.length > 0;
   const sendDisabled = sending || !input.trim();
+  const exampleList = (suggestions && suggestions.length ? suggestions : DEFAULT_SUGGESTIONS).slice(0, 4);
 
   return (
     <div style={{ height: "100vh", display: "flex", overflow: "hidden" }}>
@@ -439,10 +451,10 @@ export function Chat(props: ChatProps) {
                 Ask anything about your company's documents. Answers are grounded, cited, and access-checked.
               </p>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", textAlign: "left" }}>
-                {EXAMPLE_QUESTIONS.map((q) => (
+                {exampleList.map((text, i) => (
                   <button
-                    key={q.text}
-                    onClick={() => onExample(q.text)}
+                    key={text}
+                    onClick={() => onExample(text)}
                     style={{
                       display: "flex",
                       alignItems: "center",
@@ -459,9 +471,9 @@ export function Chat(props: ChatProps) {
                     }}
                   >
                     <span style={{ color: "var(--accent)", flexShrink: 0, display: "flex" }}>
-                      <Stroke d={q.d} size={17} />
+                      <Stroke d={SUGGESTION_ICONS[i % SUGGESTION_ICONS.length]} size={17} />
                     </span>
-                    {q.text}
+                    {text}
                   </button>
                 ))}
               </div>
